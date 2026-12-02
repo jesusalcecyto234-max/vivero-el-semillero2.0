@@ -52,12 +52,18 @@ function peticionApi(url, opciones = {}) {
         fetch(url, opciones)
             .then((respuesta) => {
                 if (!respuesta.ok) {
-                    reject(new Error(`Error HTTP: ${respuesta.status}`));
-                    return;
+                    throw new Error(`Error HTTP: ${respuesta.status}`);
                 }
-                return respuesta.json();
+                return respuesta.text();
             })
-            .then((datos) => resolve(datos))
+            .then((texto) => {
+                try {
+                    const datos = JSON.parse(texto);
+                    resolve(datos);
+                } catch {
+                    reject(new Error(`Respuesta no JSON: ${texto.slice(0, 120)}`));
+                }
+            })
             .catch((error) => reject(error));
     });
 }
@@ -145,4 +151,91 @@ function seleccionarUno(id) {
             console.error("Error en seleccionarUno:", error);
             Swal.fire("Error", "No se pudo consultar la planta", "error");
         });
+}
+
+form.addEventListener("submit", (e) => {
+    e.preventDefault();
+
+    const id = inputId.value.trim();
+    const datos = {
+        accion: id ? "actualizar" : "agregar",
+        id: id,
+        nombre: inputNombre.value.trim(),
+        tipo: inputTipo.value,
+        precio: parseFloat(inputPrecio.value),
+        stock: parseInt(inputStock.value, 10)
+    };
+
+    peticionApi(`${API_URL}/api.php`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(datos)
+    })
+        .then((resultado) => {
+            if (resultado.status === "success") {
+                return Swal.fire({
+                    icon: "success",
+                    title: "¡Listo!",
+                    text: resultado.mensaje,
+                    timer: 1400,
+                    showConfirmButton: false
+                }).then(() => {
+                    resetearFormulario();
+                    seleccionarTodo();
+                });
+            }
+            Swal.fire("Error", resultado.mensaje, "error");
+        })
+        .catch((error) => {
+            console.error("Error al guardar/actualizar:", error);
+            Swal.fire("Error", "No se pudo completar la operación", "error");
+        });
+});
+
+function eliminarRegistro(id) {
+    Swal.fire({
+        title: "¿Eliminar planta?",
+        text: "Esta acción no se puede deshacer",
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#dc2626",
+        cancelButtonColor: "#6c757d",
+        confirmButtonText: "Sí, eliminar",
+        cancelButtonText: "Cancelar"
+    })
+        .then((confirmacion) => {
+            if (!confirmacion.isConfirmed) return null;
+
+            return peticionApi(`${API_URL}/api.php`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ accion: "eliminar", id: id })
+            });
+        })
+        .then((resultado) => {
+            if (!resultado) return;
+            if (resultado.status === "success") {
+                return Swal.fire("Eliminada", resultado.mensaje, "success").then(() => {
+                    seleccionarTodo();
+                });
+            }
+            Swal.fire("Error", resultado.mensaje, "error");
+        })
+        .catch((error) => {
+            console.error("Error al eliminar:", error);
+            Swal.fire("Error", "No se pudo eliminar la planta", "error");
+        });
+}
+
+btnCancelar.addEventListener("click", resetearFormulario);
+
+function resetearFormulario() {
+    form.reset();
+    inputId.value = "";
+    tituloFormulario.textContent = "Nueva planta";
+    iconoGuardar.innerHTML = ICONO_GUARDAR;
+    textoGuardar.textContent = "Guardar";
+    btnGuardar.classList.remove("btn-naranja");
+    btnGuardar.classList.add("btn-verde");
+    btnCancelar.classList.add("d-none");
 }
